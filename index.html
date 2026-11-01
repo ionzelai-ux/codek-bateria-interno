@@ -43,6 +43,25 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 .clase-patron{font-family:var(--bebas);font-size:20px;letter-spacing:1px;color:var(--cream)}
 .clase-skill{font-size:11px;color:var(--yellow);text-transform:uppercase;font-weight:700;letter-spacing:.5px;margin-top:2px}
 .clase-version{font-size:10px;color:var(--gt);margin-top:8px}
+.carpeta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding:16px 20px}
+.carpeta-card{background:var(--gd);border:1px solid var(--gl);border-radius:10px;padding:18px 16px;cursor:pointer;transition:all .15s}
+.carpeta-card:hover{background:var(--gm);border-color:var(--granate)}
+.carpeta-card.incompleta{border-color:rgba(232,160,32,.45)}
+.carpeta-dots{display:flex;gap:6px;margin-top:12px}
+.carpeta-dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--gl);display:inline-block}
+.carpeta-dot.on{background:var(--green);border-color:var(--green)}
+.cmp-top{display:flex;align-items:center;gap:12px;padding:14px 20px;flex-wrap:wrap}
+.cmp-titulo{font-family:var(--bebas);font-size:26px;letter-spacing:1px;color:var(--cream)}
+.cmp-sub{font-size:11px;color:var(--gt)}
+.cmp-wrap{overflow-x:auto;padding:0 20px 24px}
+.cmp-grid{display:grid;gap:10px;align-items:stretch}
+.cmp-cell{background:var(--gd);border:1px solid var(--gl);border-radius:10px;padding:12px 14px;min-width:0}
+.cmp-cell.vacia{background:transparent;border-style:dashed;color:var(--gt);font-size:12px}
+.cmp-cell .bloque-section{margin-bottom:0}
+.cmp-cell .bloque-formato{font-style:normal;font-weight:700;color:var(--yellow);font-size:13px}
+.cmp-cell .bloque-ex-list li .ex-detalle{white-space:normal;text-align:right}
+.cmp-sin{font-size:12px;color:var(--gt)}
+.cmp-notas{font-size:12px;color:var(--gt);line-height:1.45}
 .clase-badge-ok{display:inline-block;margin-top:8px;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--green);background:rgba(58,173,110,.15);border:1px solid rgba(58,173,110,.3);padding:2px 8px;border-radius:10px}
 .bloque-section{margin-bottom:18px}
 .bloque-title{font-family:var(--bebas);font-size:18px;letter-spacing:1px;color:var(--granate);margin-bottom:2px}
@@ -749,28 +768,83 @@ function showClasesUnavailable(motivo){
 function setClasePatronFilter(val, btn){
   claseFiltroPatron = val;
   document.querySelectorAll('.chip.mini[data-cpatron]').forEach(c => c.classList.remove('active'));
-  btn.classList.add('active');
+  if(btn) btn.classList.add('active');
   renderClaseGrid();
+}
+
+// Sin filtro ("Todos") se ven las carpetas por patron; con un patron elegido se ven todas sus
+// versiones abiertas una al lado de otra (bloque a bloque alineado) para compararlas.
+const CLASES_OBJETIVO_VERSIONES = 3;
+const CLASES_PATRONES = ['Empuje horizontal','Empuje vertical','Tracción horizontal','Tracción vertical','Pierna'];
+const CLASES_SKILL_DEFECTO = {'Pierna':'Pistol'};
+
+function claseNumVersion(c){
+  const m = /v(\d+)/i.exec(c.version||'');
+  return m ? parseInt(m[1],10) : 999;
+}
+function clasesDePatron(patron){
+  return clases.filter(c => c.patron === patron).sort((a,b) => claseNumVersion(a) - claseNumVersion(b));
+}
+function abrirCarpetaClase(patron){
+  setClasePatronFilter(patron, document.querySelector('.chip.mini[data-cpatron="'+patron+'"]'));
+}
+function volverCarpetasClases(){
+  setClasePatronFilter('all', document.querySelector('.chip.mini[data-cpatron="all"]'));
 }
 
 function renderClaseGrid(){
   const grid = document.getElementById('clase-grid');
-  const filtradas = clases.filter(c => claseFiltroPatron==='all' || c.patron===claseFiltroPatron);
-  if(!filtradas.length){
-    grid.innerHTML = '<div class="empty-state"><div class="icon">📋</div><h3>Sin clases</h3><p>Todavía no hay clases guardadas'+(claseFiltroPatron!=='all'?' de este patrón':'')+'</p></div>';
-    return;
-  }
-  grid.innerHTML = filtradas.map(claseCardHtml).join('');
+  grid.innerHTML = claseFiltroPatron === 'all' ? carpetasClasesHtml() : comparadorClasesHtml(claseFiltroPatron);
 }
 
-function claseCardHtml(c){
-  const nEx = ['tabata','fuerza','metabolico','finisher'].reduce((n,k) => n + ((c.bloques&&c.bloques[k]&&c.bloques[k].ejercicios)||[]).length, 0);
-  return '<div class="clase-card" onclick="openClase(\''+c.id+'\')">'
-    +'<div class="clase-patron">'+escapeHtml(c.patron||'')+'</div>'
+function carpetasClasesHtml(){
+  const extra = [...new Set(clases.map(c => c.patron).filter(p => p && !CLASES_PATRONES.includes(p)))];
+  return '<div class="carpeta-grid">' + [...CLASES_PATRONES, ...extra].map(patron => {
+    const lista = clasesDePatron(patron);
+    const n = lista.length;
+    const skill = (lista.find(c => c.skill) || {}).skill || CLASES_SKILL_DEFECTO[patron] || '';
+    const dots = Array.from({length: Math.max(n, CLASES_OBJETIVO_VERSIONES)}, (_, i) => '<i class="carpeta-dot'+(i < n ? ' on' : '')+'"></i>').join('');
+    const estado = n >= CLASES_OBJETIVO_VERSIONES ? n+' de '+CLASES_OBJETIVO_VERSIONES+' · completa' : n+' de '+CLASES_OBJETIVO_VERSIONES+' · faltan '+(CLASES_OBJETIVO_VERSIONES - n);
+    return '<div class="carpeta-card'+(n < CLASES_OBJETIVO_VERSIONES ? ' incompleta' : '')+'" data-patron="'+escapeHtml(patron)+'" onclick="abrirCarpetaClase(this.dataset.patron)">'
+      +'<div class="clase-patron">'+escapeHtml(patron)+'</div>'
+      +(skill ? '<div class="clase-skill">Skill: '+escapeHtml(skill)+'</div>' : '')
+      +'<div class="carpeta-dots">'+dots+'</div>'
+      +'<div class="clase-version">'+estado+'</div>'
+      +'</div>';
+  }).join('') + '</div>';
+}
+
+function comparadorClasesHtml(patron){
+  const lista = clasesDePatron(patron);
+  const faltan = Math.max(0, CLASES_OBJETIVO_VERSIONES - lista.length);
+  const cols = lista.length + faltan;
+  const top = '<div class="cmp-top"><button class="btn btn-secondary btn-sm" onclick="volverCarpetasClases()">← Carpetas</button>'
+    +'<span class="cmp-titulo">'+escapeHtml(patron)+'</span>'
+    +'<span class="cmp-sub">'+lista.length+' de '+CLASES_OBJETIVO_VERSIONES+' versiones'+(faltan ? ' · faltan '+faltan : '')+'</span></div>';
+  if(!lista.length){
+    return top+'<div class="empty-state"><div class="icon">📋</div><h3>Sin clases</h3><p>Todavía no hay clases guardadas de este patrón</p></div>';
+  }
+  const vacia = txt => '<div class="cmp-cell vacia">'+txt+'</div>';
+  const fila = fn => lista.map(fn).join('') + Array.from({length: faltan}, () => vacia('')).join('');
+  const bloques = [['Tabata','tabata'],['Fuerza','fuerza'],['Metabólico','metabolico'],['Finisher core (opcional)','finisher']];
+  let celdas = lista.map(c =>
+    '<div class="cmp-cell cmp-head"><div class="clase-patron">'+(c.version ? escapeHtml(c.version) : 'Clase')+'</div>'
     +(c.skill ? '<div class="clase-skill">Skill: '+escapeHtml(c.skill)+'</div>' : '')
     +(c.aprobada ? '<div class="clase-badge-ok">✓ Aprobada</div>' : '')
-    +'<div class="clase-version">'+(c.version?escapeHtml(c.version)+' · ':'')+nEx+' ejercicios en bloques</div>'
-    +'</div>';
+    +'<div><button class="btn btn-secondary btn-sm" style="margin-top:10px" data-id="'+escapeHtml(c.id)+'" onclick="openClase(this.dataset.id)">Ver clase suelta</button></div></div>'
+  ).join('') + Array.from({length: faltan}, () => vacia('<strong>Falta por hacer</strong>')).join('');
+  celdas += fila(c => '<div class="cmp-cell">'+bloqueHtml('Movilidad + Reto + Cluster', c.cluster || '(fijo, no generado)')+'</div>');
+  bloques.forEach(([titulo, k]) => {
+    celdas += fila(c => {
+      const b = (c.bloques || {})[k];
+      const html = bloqueSectionHtml(titulo, b);
+      return '<div class="cmp-cell">'+(html || '<div class="bloque-section"><div class="bloque-title">'+escapeHtml(titulo)+'</div><div class="cmp-sin">— sin este bloque</div></div>')+'</div>';
+    });
+  });
+  if(lista.some(c => c.notas)){
+    celdas += fila(c => '<div class="cmp-cell"><div class="bloque-section"><div class="bloque-title">Notas</div><div class="cmp-notas">'+(c.notas ? escapeHtml(c.notas) : '—')+'</div></div></div>');
+  }
+  return top+'<div class="cmp-wrap"><div class="cmp-grid" style="grid-template-columns:repeat('+cols+',minmax(300px,1fr))">'+celdas+'</div></div>';
 }
 
 function openClase(id){
