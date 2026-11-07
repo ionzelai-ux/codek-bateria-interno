@@ -93,6 +93,13 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 .tag-entorno{background:rgba(136,136,136,.2);color:var(--gt)}
 .tag-disc{background:rgba(232,160,32,.15);color:var(--yellow)}
 .ex-empty-meta{font-size:11px;color:var(--gt);font-style:italic}
+.vs-off{background:rgba(255,255,255,.03);color:var(--gt);border:1px solid var(--gl)}
+.ex-marks{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex-shrink:0;max-width:270px}
+.uso-tag{padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;text-transform:uppercase;cursor:pointer;flex-shrink:0;border:1px solid var(--gl);color:var(--cream);background:var(--gm)}
+.uso-tag:hover{border-color:var(--granate)}
+.uso-tag.uso-0{border-style:dashed;color:var(--gt);background:none}
+.uso-tag.uso-alto{background:rgba(232,160,32,.2);border-color:var(--yellow);color:var(--yellow)}
+.sort-select{background:var(--gm);border:1px solid var(--gl);color:var(--cream);border-radius:8px;padding:4px 8px;font-size:11px;font-family:'Barlow',sans-serif}
 .video-status{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;text-transform:uppercase;flex-shrink:0}
 .vs-yes{background:rgba(58,173,110,.15);color:var(--green);border:1px solid rgba(58,173,110,.3)}
 .vs-no{background:rgba(208,48,48,.1);color:var(--red);border:1px solid rgba(208,48,48,.3)}
@@ -127,7 +134,7 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 .empty-state h3{font-family:var(--bebas);font-size:26px;letter-spacing:2px;color:var(--cream);margin-bottom:8px}
 .spinner{width:36px;height:36px;border:3px solid var(--gl);border-top-color:var(--granate);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto}
 @keyframes spin{to{transform:rotate(360deg)}}
-.stats-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:12px 20px;background:var(--gd);border-bottom:1px solid var(--gl)}
+.stats-bar{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:12px 20px;background:var(--gd);border-bottom:1px solid var(--gl)}
 .stat-box{background:var(--black);border-radius:8px;padding:8px 10px;text-align:center}
 .stat-val{font-family:var(--bebas);font-size:22px;color:var(--granate);line-height:1}
 .stat-lbl{font-size:9px;color:var(--gt);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
@@ -176,6 +183,11 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 .cal-tag.func{background:rgba(58,124,208,.18);color:var(--azul);border:1px solid rgba(58,124,208,.4)}
 .cal-tag.cal{background:rgba(58,173,110,.18);color:var(--green);border:1px solid rgba(58,173,110,.4)}
 @media (max-width:640px){
+  .stats-bar{grid-template-columns:repeat(3,1fr)}
+  .filters{position:static}
+  .ex-row{flex-wrap:wrap}
+  .ex-main{flex:1 1 100%}
+  .ex-marks{max-width:none;justify-content:flex-start}
   .cal-grid{gap:4px;padding:0 10px 16px}
   .cal-cell{min-height:64px;padding:4px}
   .cal-tag{font-size:8px}
@@ -205,8 +217,9 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 <div id="view-bateria">
 <div class="stats-bar">
   <div class="stat-box"><div class="stat-val" id="stat-total">0</div><div class="stat-lbl">Total</div></div>
-  <div class="stat-box"><div class="stat-val" id="stat-video-yes">0</div><div class="stat-lbl">Con vídeo</div></div>
-  <div class="stat-box"><div class="stat-val" id="stat-video-no">0</div><div class="stat-lbl">Sin vídeo</div></div>
+  <div class="stat-box"><div class="stat-val" id="stat-video-yes">0</div><div class="stat-lbl">Vídeo hecho</div></div>
+  <div class="stat-box"><div class="stat-val" id="stat-video-no">0</div><div class="stat-lbl">Sin hacer</div></div>
+  <div class="stat-box"><div class="stat-val" id="stat-video-up">0</div><div class="stat-lbl">Vídeo subido</div></div>
   <div class="stat-box"><div class="stat-val" id="stat-completos">0</div><div class="stat-lbl">Completos</div></div>
   <div class="stat-box"><div class="stat-val" id="stat-pend" style="color:var(--yellow)">0</div><div class="stat-lbl">Por revisar</div></div>
 </div>
@@ -216,10 +229,32 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 </div>
 <div class="filters" id="filters-bar">
   <div class="filter-group">
-    <span class="filter-lbl">Vídeo:</span>
+    <span class="filter-lbl">Vídeo hecho:</span>
     <button class="chip mini active" data-filter="video" data-val="all" onclick="setFilter('video','all',this)">Todos</button>
-    <button class="chip mini" data-filter="video" data-val="SI" onclick="setFilter('video','SI',this)">Con vídeo</button>
-    <button class="chip mini" data-filter="video" data-val="NO" onclick="setFilter('video','NO',this)">Sin vídeo</button>
+    <button class="chip mini" data-filter="video" data-val="SI" onclick="setFilter('video','SI',this)">Hecho</button>
+    <button class="chip mini" data-filter="video" data-val="NO" onclick="setFilter('video','NO',this)">No hecho</button>
+  </div>
+  <div class="filter-group">
+    <span class="filter-lbl">Vídeo subido:</span>
+    <button class="chip mini active" data-filter="subido" data-val="all" onclick="setFilter('subido','all',this)">Todos</button>
+    <button class="chip mini" data-filter="subido" data-val="SI" onclick="setFilter('subido','SI',this)">Subido</button>
+    <button class="chip mini" data-filter="subido" data-val="NO" onclick="setFilter('subido','NO',this)">No subido</button>
+  </div>
+  <div class="filter-group">
+    <span class="filter-lbl">Uso en clases:</span>
+    <button class="chip mini active" data-filter="uso" data-val="all" onclick="setFilter('uso','all',this)">Todos</button>
+    <button class="chip mini" data-filter="uso" data-val="0" onclick="setFilter('uso','0',this)">Sin usar</button>
+    <button class="chip mini" data-filter="uso" data-val="1" onclick="setFilter('uso','1',this)">1 clase</button>
+    <button class="chip mini" data-filter="uso" data-val="23" onclick="setFilter('uso','23',this)">2-3</button>
+    <button class="chip mini" data-filter="uso" data-val="4" onclick="setFilter('uso','4',this)">4 o más</button>
+  </div>
+  <div class="filter-group">
+    <span class="filter-lbl">Orden:</span>
+    <select class="sort-select" id="sort-ex" onchange="renderList()">
+      <option value="nombre">Nombre</option>
+      <option value="mas">Más usados en clases</option>
+      <option value="menos">Menos usados en clases</option>
+    </select>
   </div>
   <div class="filter-group">
     <span class="filter-lbl">Estado:</span>
@@ -326,6 +361,19 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-uso-ex">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="uso-ex-title">Uso en clases</div>
+        <div class="clase-skill">Clases donde aparece</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal-uso-ex')">✕</button>
+    </div>
+    <div id="uso-ex-body"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-video-ex">
   <div class="modal" style="max-width:560px">
     <div class="modal-header">
@@ -419,7 +467,7 @@ const isPend = e => (e.disciplina||'').split(',').map(v => v.trim()).includes(TA
 let API_URL = localStorage.getItem('bateria_api') || '';
 let ejercicios = [];
 let editId = null;
-let filters = { video: 'all', estado: 'all', revision: 'all' };
+let filters = { video: 'all', subido: 'all', uso: 'all', estado: 'all', revision: 'all' };
 // Filtros por categoría: cada uno es un Set de valores seleccionados
 let catFilters = { grupo: new Set(), patron: new Set(), materiales: new Set(), entorno: new Set(), disciplina: new Set() };
 
@@ -719,6 +767,7 @@ async function loadData(){
     if(res.error){ showToast('Error: '+res.error,'error'); return; }
     ejercicios = res.items || [];
     renderList();
+    if(!clasesLoaded) loadClases();
   } catch(e){
     showToast('Error al conectar','error');
     document.getElementById('list').innerHTML = '<div class="empty-state"><div class="icon">❌</div><h3>Error de conexión</h3><p>Comprueba la URL en ⚙</p></div>';
@@ -728,6 +777,7 @@ async function loadData(){
 // ===== Pestaña "Clases planificadas" =====
 let clases = [];
 let clasesLoaded = false;
+let clasesFallo = false;
 let claseFiltroPatron = 'all';
 
 function switchTab(tab){
@@ -754,12 +804,16 @@ async function loadClases(){
     clases = res.items || [];
     clasesLoaded = true;
     renderClaseGrid();
+    calcularUsoClases();
+    renderList();
   } catch(e){
     showClasesUnavailable('el backend todavía no tiene la acción "list_clases"');
   }
 }
 
 function showClasesUnavailable(motivo){
+  clasesFallo = true;
+  renderList();
   document.getElementById('clase-grid').innerHTML =
     '<div class="empty-state"><div class="icon">🚧</div><h3>Aún no conectado</h3>'+
     '<p>No se han podido cargar las clases ('+escapeHtml(motivo)+').<br>Falta añadir el guardado de clases al Apps Script.</p></div>';
@@ -1287,22 +1341,42 @@ function renderList(){
   const total = ejercicios.length;
   const conVideo = ejercicios.filter(e => (e.video_hecho||'').toUpperCase() === 'SI').length;
   const sinVideo = total - conVideo;
+  const subidos = ejercicios.filter(e => String(e.video_url||'').trim()).length;
   const completos = ejercicios.filter(e => e.grupo_muscular && e.patron && e.materiales && e.entorno && e.disciplina).length;
   document.getElementById('stat-total').textContent = total;
   document.getElementById('stat-video-yes').textContent = conVideo;
   document.getElementById('stat-video-no').textContent = sinVideo;
+  document.getElementById('stat-video-up').textContent = subidos;
   document.getElementById('stat-completos').textContent = completos;
   const pendientes = ejercicios.filter(isPend).length;
   document.getElementById('stat-pend').textContent = pendientes;
   document.getElementById('pend-count-chip').textContent = pendientes ? '('+pendientes+')' : '';
   document.getElementById('count-badge').textContent = total;
 
+  if(filters.uso !== 'all' && !clasesLoaded){
+    list.innerHTML = clasesFallo
+      ? '<div class="empty-state"><div class="icon">❌</div><h3>Sin datos de clases</h3><p>No se han podido cargar las clases para contar su uso</p></div>'
+      : '<div class="empty-state"><div class="spinner"></div></div>';
+    return;
+  }
   let filtered = ejercicios.filter(e => {
     if(!matchesSearch(e.nombre, searchTokens)) return false;
     if(filters.video !== 'all'){
       const vh = (e.video_hecho||'').toUpperCase();
       if(filters.video === 'SI' && vh !== 'SI') return false;
       if(filters.video === 'NO' && vh === 'SI') return false;
+    }
+    if(filters.subido !== 'all'){
+      const sub = !!String(e.video_url||'').trim();
+      if(filters.subido === 'SI' && !sub) return false;
+      if(filters.subido === 'NO' && sub) return false;
+    }
+    if(filters.uso !== 'all'){
+      const nc = nClasesDe(e), fu = filters.uso;
+      if(fu === '0' && nc !== 0) return false;
+      if(fu === '1' && nc !== 1) return false;
+      if(fu === '23' && (nc < 2 || nc > 3)) return false;
+      if(fu === '4' && nc < 4) return false;
     }
     if(filters.revision === 'pend' && !isPend(e)) return false;
     if(filters.estado === 'vacio' && (e.grupo_muscular || e.patron || e.materiales)) return false;
@@ -1330,13 +1404,51 @@ function renderList(){
     return;
   }
 
+  const orden = document.getElementById('sort-ex').value;
   filtered.sort((a,b) => {
+    if(orden === 'mas' || orden === 'menos'){
+      const d = nClasesDe(a) - nClasesDe(b);
+      if(d) return orden === 'mas' ? -d : d;
+      return a.nombre.localeCompare(b.nombre);
+    }
     const aEmpty = !a.grupo_muscular && !a.patron;
     const bEmpty = !b.grupo_muscular && !b.patron;
     if(aEmpty !== bEmpty) return aEmpty ? -1 : 1;
     return a.nombre.localeCompare(b.nombre);
   });
   list.innerHTML = filtered.map(rowHtml).join('');
+}
+
+// Uso de cada ejercicio en las clases guardadas: por nombre (sin tildes ni mayusculas),
+// una entrada por clase con las veces que sale dentro de ella. Solo cuentan los ejercicios
+// de los bloques; el cluster (EMOM de 5') es texto libre y no se cuenta.
+let usoClases = {};
+function claveEjercicio(nombre){ return quitarTildes(String(nombre||'').toLowerCase()).trim(); }
+function calcularUsoClases(){
+  usoClases = {};
+  clases.forEach(c => {
+    const label = (c.patron||'') + (c.version ? ' ' + String(c.version).split(' ')[0] : '');
+    const veces = {};
+    Object.values(c.bloques || {}).forEach(b => ((b && b.ejercicios) || []).forEach(x => {
+      const k = claveEjercicio(x.nombre);
+      if(k) veces[k] = (veces[k]||0) + 1;
+    }));
+    Object.keys(veces).forEach(k => { (usoClases[k] = usoClases[k] || []).push({label: label, veces: veces[k]}); });
+  });
+}
+const usoDe = e => usoClases[claveEjercicio(e.nombre)] || [];
+const nClasesDe = e => usoDe(e).length;
+
+function abrirUsoEx(evt, id){
+  evt.stopPropagation();  // no abrir el modal de edicion
+  const e = ejercicios.find(x => x.id === id);
+  if(!e) return;
+  const u = usoDe(e);
+  document.getElementById('uso-ex-title').textContent = e.nombre;
+  document.getElementById('uso-ex-body').innerHTML = u.length
+    ? '<ul class="bloque-ex-list">' + u.map(x => '<li><span class="ex-nombre">'+escapeHtml(x.label)+'</span>'+(x.veces > 1 ? '<span class="ex-detalle">×'+x.veces+' en la misma clase</span>' : '')+'</li>').join('') + '</ul>'
+    : '<div class="video-ex-aviso">No está en ninguna clase guardada.</div>';
+  openModal('modal-uso-ex');
 }
 
 function rowHtml(e){
@@ -1348,7 +1460,16 @@ function rowHtml(e){
   const hasAny = grupos || patrones || mats || ents || discs;
   const metaHtml = hasAny ? grupos+patrones+mats+ents+discs : '<span class="ex-empty-meta">Sin categorizar — pulsa para completar</span>';
   const vh = (e.video_hecho||'').toUpperCase() === 'SI';
-  const vs = vh ? '<span class="video-status vs-yes">🎥 Vídeo</span>' : '<span class="video-status vs-no">Sin vídeo</span>';
+  const sub = !!String(e.video_url||'').trim();
+  const vs = '<span class="video-status '+(vh ? 'vs-yes' : 'vs-no')+'">'+(vh ? '🎥 Hecho' : 'Sin hacer')+'</span>'
+    +'<span class="video-status '+(sub ? 'vs-yes' : 'vs-off')+'">'+(sub ? '⬆ Subido' : 'Sin subir')+'</span>';
+  let usoTag = '';
+  if(clasesLoaded){
+    const nc = nClasesDe(e);
+    const det = usoDe(e).map(x => x.label).join(', ');
+    usoTag = '<span class="uso-tag '+(nc === 0 ? 'uso-0' : (nc >= 4 ? 'uso-alto' : ''))+'" data-id="'+e.id+'" title="'+escapeHtml(nc ? det : 'No está en ninguna clase guardada')+'" onclick="abrirUsoEx(event,this.dataset.id)">'
+      +(nc === 0 ? 'Sin usar' : 'En '+nc+(nc === 1 ? ' clase' : ' clases'))+'</span>';
+  }
   // Toggle rápido de Tábata
   const discVals = (e.disciplina||'').split(',').map(v => v.trim()).filter(Boolean);
   const isTabata = discVals.includes('Tábata');
@@ -1358,7 +1479,7 @@ function rowHtml(e){
   return '<div class="ex-row'+(pend?' pend':'')+'" onclick="editEx(\''+e.id+'\')">'
     +'<div class="ex-main"><div class="ex-name">'+escapeHtml(e.nombre)+'</div>'
     +'<div class="ex-meta">'+metaHtml+'</div></div>'
-    +pendBtn+tabataBtn+vs+'</div>';
+    +pendBtn+tabataBtn+'<div class="ex-marks">'+vs+usoTag+'</div></div>';
 }
 
 function toggleTabataQuick(evt, id){
