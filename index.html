@@ -99,6 +99,13 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
 .uso-tag:hover{border-color:var(--granate)}
 .uso-tag.uso-0{border-style:dashed;color:var(--gt);background:none}
 .uso-tag.uso-alto{background:rgba(232,160,32,.2);border-color:var(--yellow);color:var(--yellow)}
+.uso-tag.uso-tab{border-color:rgba(58,173,110,.55);color:var(--green)}
+.uso-tag.uso-tab.uso-0{border-color:var(--gl);color:var(--gt)}
+.video-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 4px}
+.video-nav .video-pos{font-size:12px;color:var(--gt);font-weight:700;letter-spacing:1px}
+.video-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.video-archivo{font-size:11px;color:var(--gt);word-break:break-all;margin-top:10px}
+.huerfano-veces{font-size:11px;color:var(--gt)}
 .sort-select{background:var(--gm);border:1px solid var(--gl);color:var(--cream);border-radius:8px;padding:4px 8px;font-size:11px;font-family:'Barlow',sans-serif}
 .video-status{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;text-transform:uppercase;flex-shrink:0}
 .vs-yes{background:rgba(58,173,110,.15);color:var(--green);border:1px solid rgba(58,173,110,.3)}
@@ -249,11 +256,21 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
     <button class="chip mini" data-filter="uso" data-val="4" onclick="setFilter('uso','4',this)">4 o más</button>
   </div>
   <div class="filter-group">
+    <span class="filter-lbl">Tablas rack:</span>
+    <button class="chip mini active" data-filter="tablas" data-val="all" onclick="setFilter('tablas','all',this)">Todos</button>
+    <button class="chip mini" data-filter="tablas" data-val="0" onclick="setFilter('tablas','0',this)">Sin usar</button>
+    <button class="chip mini" data-filter="tablas" data-val="uso" onclick="setFilter('tablas','uso',this)">En uso</button>
+    <button class="chip mini" data-filter="tablas" data-val="3" onclick="setFilter('tablas','3',this)">3 o más</button>
+    <button class="chip mini" id="btn-tablas-huerfanos" style="display:none" onclick="abrirHuerfanos()" title="Ejercicios que aparecen en tablas de clientes con un nombre que no está en la batería"></button>
+  </div>
+  <div class="filter-group">
     <span class="filter-lbl">Orden:</span>
     <select class="sort-select" id="sort-ex" onchange="renderList()">
       <option value="nombre">Nombre</option>
       <option value="mas">Más usados en clases</option>
       <option value="menos">Menos usados en clases</option>
+      <option value="tmas">Más usados en tablas rack</option>
+      <option value="tmenos">Menos usados en tablas rack</option>
     </select>
   </div>
   <div class="filter-group">
@@ -374,6 +391,19 @@ body{font-family:'Barlow',sans-serif;background:var(--black);color:var(--cream);
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-tablas-info">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="tablas-info-title">Tablas rack</div>
+        <div class="clase-skill" id="tablas-info-sub"></div>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal-tablas-info')">✕</button>
+    </div>
+    <div id="tablas-info-body"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-video-ex">
   <div class="modal" style="max-width:560px">
     <div class="modal-header">
@@ -467,7 +497,7 @@ const isPend = e => (e.disciplina||'').split(',').map(v => v.trim()).includes(TA
 let API_URL = localStorage.getItem('bateria_api') || '';
 let ejercicios = [];
 let editId = null;
-let filters = { video: 'all', subido: 'all', uso: 'all', estado: 'all', revision: 'all' };
+let filters = { video: 'all', subido: 'all', uso: 'all', tablas: 'all', estado: 'all', revision: 'all' };
 // Filtros por categoría: cada uno es un Set de valores seleccionados
 let catFilters = { grupo: new Set(), patron: new Set(), materiales: new Set(), entorno: new Set(), disciplina: new Set() };
 
@@ -768,6 +798,7 @@ async function loadData(){
     ejercicios = res.items || [];
     renderList();
     if(!clasesLoaded) loadClases();
+    if(!tablasLoaded && !tablasCargando) loadTablas(); else if(tablasLoaded) calcularHuerfanos();
   } catch(e){
     showToast('Error al conectar','error');
     document.getElementById('list').innerHTML = '<div class="empty-state"><div class="icon">❌</div><h3>Error de conexión</h3><p>Comprueba la URL en ⚙</p></div>';
@@ -930,19 +961,93 @@ function videoDeEjercicio(nombre){
   return ejercicios.find(x => x.video_url && quitarTildes(String(x.nombre||'').toLowerCase()).trim() === n) || null;
 }
 
-function abrirVideoEx(id){
+// Visor de vídeo. Con nav=true (abierto desde la lista de la batería) permite pasar al
+// anterior/siguiente dentro de los ejercicios con vídeo que se ven con los filtros actuales.
+let videoNavIds = [];     // ids de los ejercicios con vídeo, en el orden de la lista filtrada
+let videoActualId = null;
+let videoConNav = false;
+
+function abrirVideoLista(evt, id){
+  evt.stopPropagation();  // no abrir el modal de edicion
+  abrirVideoEx(id, true);
+}
+
+function nombreArchivoVideo(url){
+  const ultimo = String(url||'').split('?')[0].split('/').pop();
+  try { return decodeURIComponent(ultimo); } catch(_){ return ultimo; }
+}
+
+function abrirVideoEx(id, nav){
   const e = ejercicios.find(x => x.id === id);
-  if(!e || !e.video_url) return;
+  if(!e || !String(e.video_url||'').trim()) return;
+  videoActualId = id;
+  const pos = videoNavIds.indexOf(id);
+  videoConNav = !!nav && pos >= 0;
   document.getElementById('video-ex-title').textContent = e.nombre;
   const body = document.getElementById('video-ex-body');
-  body.innerHTML = '<video id="video-ex-player" controls playsinline autoplay loop muted style="width:100%;max-height:70vh;border-radius:10px;background:#000"></video>'
+  const navHtml = videoConNav
+    ? '<div class="video-nav"><button class="btn btn-secondary btn-sm" onclick="videoSiguiente(-1)">‹ Anterior</button>'
+      + '<span class="video-pos">'+(pos+1)+' / '+videoNavIds.length+'</span>'
+      + '<button class="btn btn-secondary btn-sm" onclick="videoSiguiente(1)">Siguiente ›</button></div>'
+    : '';
+  body.innerHTML = '<video id="video-ex-player" controls playsinline autoplay loop muted style="width:100%;max-height:60vh;border-radius:10px;background:#000"></video>'
     + '<div class="video-ex-aviso" id="video-ex-aviso" style="display:none">No se puede reproducir aquí (formato del móvil). <a href="'+escapeHtml(e.video_url)+'" target="_blank" rel="noopener">Abrir el vídeo en una pestaña nueva</a></div>'
+    + navHtml
+    + '<div class="video-acciones"><button class="btn btn-secondary btn-sm" onclick="corregirVideo()">✏ Corregir vídeo</button>'
+    + '<button class="btn btn-danger btn-sm" onclick="quitarVideo()">🗑 Quitar vídeo</button></div>'
+    + '<div class="video-archivo">Archivo: '+escapeHtml(nombreArchivoVideo(e.video_url))+'</div>'
     + (e.notas ? '<div class="video-ex-aviso">'+escapeHtml(e.notas)+'</div>' : '');
   const v = document.getElementById('video-ex-player');
   v.onerror = () => { document.getElementById('video-ex-aviso').style.display = 'block'; };
   v.src = e.video_url;
   openModal('modal-video-ex');
 }
+
+function videoSiguiente(dir){
+  if(!videoNavIds.length) return;
+  const i = videoNavIds.indexOf(videoActualId);
+  const n = ((i < 0 ? 0 : i) + dir + videoNavIds.length) % videoNavIds.length;
+  abrirVideoEx(videoNavIds[n], true);
+}
+
+// Corregir = abrir la edición del ejercicio, donde ya está "Subir vídeo" (el nuevo sustituye al enlace)
+function corregirVideo(){
+  const id = videoActualId;
+  closeModal('modal-video-ex');
+  editEx(id);
+  showToast('Sube el vídeo correcto y pulsa Guardar','');
+}
+
+async function quitarVideo(){
+  const e = ejercicios.find(x => x.id === videoActualId);
+  if(!e) return;
+  if(!confirm('¿Quitar el vídeo de "'+e.nombre+'"?\n\nSe borra el enlace y el ejercicio vuelve a "Sin subir". El archivo se queda guardado, sin usar.')) return;
+  const idx = videoNavIds.indexOf(e.id);
+  const seguirRepasando = videoConNav;
+  try {
+    const res = await apiPost('update', {data: {
+      id: e.id, nombre: e.nombre,
+      grupo_muscular: e.grupo_muscular || '', patron: e.patron || '', materiales: e.materiales || '',
+      entorno: e.entorno || '', disciplina: e.disciplina || '',
+      video_hecho: e.video_hecho || 'NO', video_url: '', notas: e.notas || ''
+    }});
+    if(res.error){ showToast('Error: '+res.error,'error'); return; }
+    e.video_url = '';
+    showToast('Vídeo quitado de '+e.nombre,'success');
+    renderList();  // recalcula videoNavIds (ya sin este ejercicio)
+    if(seguirRepasando && videoNavIds.length) abrirVideoEx(videoNavIds[Math.min(Math.max(idx,0), videoNavIds.length-1)], true);
+    else closeModal('modal-video-ex');
+  } catch(err){
+    showToast('Error al guardar','error');
+  }
+}
+
+document.addEventListener('keydown', ev => {
+  const m = document.getElementById('modal-video-ex');
+  if(!m || !m.classList.contains('open') || !videoConNav) return;
+  if(ev.key === 'ArrowRight') videoSiguiente(1);
+  else if(ev.key === 'ArrowLeft') videoSiguiente(-1);
+});
 
 function exItemHtml(ex){
   const v = videoDeEjercicio(ex.nombre);
@@ -1359,8 +1464,21 @@ function renderList(){
       : '<div class="empty-state"><div class="spinner"></div></div>';
     return;
   }
+  const usaTablas = filters.tablas !== 'all' || ['tmas','tmenos'].includes(document.getElementById('sort-ex').value);
+  if(usaTablas && !tablasLoaded){
+    list.innerHTML = tablasFallo
+      ? '<div class="empty-state"><div class="icon">❌</div><h3>Sin datos de las tablas</h3><p>No se han podido cargar las tablas de los clientes rack para contar su uso</p></div>'
+      : '<div class="empty-state"><div class="spinner"></div></div>';
+    return;
+  }
   let filtered = ejercicios.filter(e => {
     if(!matchesSearch(e.nombre, searchTokens)) return false;
+    if(filters.tablas !== 'all'){
+      const nt = nTablasDe(e), ft = filters.tablas;
+      if(ft === '0' && nt !== 0) return false;
+      if(ft === 'uso' && nt < 1) return false;
+      if(ft === '3' && nt < 3) return false;
+    }
     if(filters.video !== 'all'){
       const vh = (e.video_hecho||'').toUpperCase();
       if(filters.video === 'SI' && vh !== 'SI') return false;
@@ -1400,12 +1518,18 @@ function renderList(){
   });
 
   if(!filtered.length){
+    videoNavIds = [];
     list.innerHTML = '<div class="empty-state"><div class="icon">🔎</div><h3>Sin resultados</h3><p>Ajusta los filtros</p></div>';
     return;
   }
 
   const orden = document.getElementById('sort-ex').value;
   filtered.sort((a,b) => {
+    if(orden === 'tmas' || orden === 'tmenos'){
+      const d = nTablasDe(a) - nTablasDe(b);
+      if(d) return orden === 'tmas' ? -d : d;
+      return a.nombre.localeCompare(b.nombre);
+    }
     if(orden === 'mas' || orden === 'menos'){
       const d = nClasesDe(a) - nClasesDe(b);
       if(d) return orden === 'mas' ? -d : d;
@@ -1416,6 +1540,7 @@ function renderList(){
     if(aEmpty !== bEmpty) return aEmpty ? -1 : 1;
     return a.nombre.localeCompare(b.nombre);
   });
+  videoNavIds = filtered.filter(e => String(e.video_url||'').trim()).map(e => e.id);  // para pasar de vídeo en vídeo
   list.innerHTML = filtered.map(rowHtml).join('');
 }
 
@@ -1438,6 +1563,96 @@ function calcularUsoClases(){
 }
 const usoDe = e => usoClases[claveEjercicio(e.nombre)] || [];
 const nClasesDe = e => usoDe(e).length;
+
+// ===== Uso de cada ejercicio en las tablas de los clientes rack (Supabase, solo lectura) =====
+// Cuenta clientes distintos (rack, activos) que tienen el ejercicio en su ciclo activo. Se compara por
+// nombre sin tildes ni mayusculas, y "TABATA – X" / "EMOM – X" cuentan como el ejercicio base X.
+let tablasLoaded = false, tablasFallo = false, tablasCargando = false;
+let tablasRaw = [];   // {cid, cliente, dia, nombre} de cada ejercicio de cada ciclo activo
+let usoTablas = {};   // clave -> { cid: {cliente, dias:[...]} }
+let huerfanos = [];   // nombres usados en tablas que no estan en la bateria
+const claveTabla = nombre => claveEjercicio(nombre).replace(/^(tabata|emom)\s*\d*\s*[–—-]\s*/, '').replace(/\s+/g,' ').trim();
+const usoTablaDe = e => usoTablas[claveTabla(e.nombre)] || {};
+const nTablasDe = e => Object.keys(usoTablaDe(e)).length;
+
+async function loadTablas(){
+  tablasCargando = true;
+  try {
+    const h = {apikey: VIDEO_SB_KEY, Authorization: 'Bearer ' + VIDEO_SB_KEY};
+    const [rc, rt] = await Promise.all([
+      fetch(VIDEO_SB_URL + '/rest/v1/clientes?tipo=eq.rack&activo=eq.true&estado=eq.activo&select=id,nombre&limit=1000', {headers: h}),
+      fetch(VIDEO_SB_URL + '/rest/v1/ciclos?activo=eq.true&select=cliente_id,programa&limit=1000', {headers: h})
+    ]);
+    if(!rc.ok || !rt.ok) throw new Error('http ' + rc.status + '/' + rt.status);
+    const clientes = await rc.json(), ciclos = await rt.json();
+    if(!Array.isArray(clientes) || !Array.isArray(ciclos)) throw new Error('respuesta inesperada');
+    const porId = {}; clientes.forEach(c => { porId[c.id] = c; });
+    tablasRaw = [];
+    ciclos.forEach(ci => {
+      const c = porId[ci.cliente_id];
+      if(!c) return;  // cliente no rack o no activo
+      (ci.programa || []).forEach(d => ((d && d.ejercicios) || []).forEach(x => {
+        if(x && x.nombre) tablasRaw.push({cid: c.id, cliente: c.nombre, dia: d.dia || '', nombre: x.nombre});
+      }));
+    });
+    usoTablas = {};
+    tablasRaw.forEach(r => {
+      const k = claveTabla(r.nombre); if(!k) return;
+      const u = usoTablas[k] = usoTablas[k] || {};
+      const c = u[r.cid] = u[r.cid] || {cliente: r.cliente, dias: []};
+      if(!c.dias.includes(r.dia)) c.dias.push(r.dia);
+    });
+    tablasLoaded = true;
+    tablasFallo = false;
+    calcularHuerfanos();
+    renderList();
+  } catch(err){
+    console.error('loadTablas', err);
+    tablasFallo = true;
+    renderList();
+  } finally {
+    tablasCargando = false;
+  }
+}
+
+function calcularHuerfanos(){
+  const btn = document.getElementById('btn-tablas-huerfanos');
+  const bat = new Set(ejercicios.map(e => claveTabla(e.nombre)));
+  const por = {};
+  tablasRaw.forEach(r => {
+    const k = claveTabla(r.nombre);
+    if(!k || bat.has(k)) return;
+    (por[r.nombre] = por[r.nombre] || new Set()).add(r.cliente);
+  });
+  huerfanos = Object.keys(por).sort((a,b) => a.localeCompare(b)).map(n => ({nombre: n, clientes: Array.from(por[n]).sort()}));
+  if(huerfanos.length){
+    btn.style.display = '';
+    btn.textContent = '⚠ ' + huerfanos.length + ' nombres de tablas sin coincidencia';
+  } else btn.style.display = 'none';
+}
+
+function abrirUsoTablas(evt, id){
+  evt.stopPropagation();  // no abrir el modal de edicion
+  const e = ejercicios.find(x => x.id === id);
+  if(!e) return;
+  const u = usoTablaDe(e);
+  const cids = Object.keys(u).sort((a,b) => u[a].cliente.localeCompare(u[b].cliente));
+  document.getElementById('tablas-info-title').textContent = e.nombre;
+  document.getElementById('tablas-info-sub').textContent = 'Tablas activas de clientes rack donde aparece';
+  document.getElementById('tablas-info-body').innerHTML = cids.length
+    ? '<ul class="bloque-ex-list">' + cids.map(c => '<li><span class="ex-nombre">'+escapeHtml(u[c].cliente)+'</span><span class="ex-detalle">'+escapeHtml(u[c].dias.join(', '))+'</span></li>').join('') + '</ul>'
+    : '<div class="video-ex-aviso">No está en ninguna tabla activa de clientes rack.</div>';
+  openModal('modal-tablas-info');
+}
+
+function abrirHuerfanos(){
+  document.getElementById('tablas-info-title').textContent = 'Nombres sin coincidencia';
+  document.getElementById('tablas-info-sub').textContent = 'Están en tablas de clientes rack pero no en la batería (los vídeos y el uso se enlazan por nombre)';
+  document.getElementById('tablas-info-body').innerHTML = huerfanos.length
+    ? '<ul class="bloque-ex-list">' + huerfanos.map(h => '<li><span class="ex-nombre">'+escapeHtml(h.nombre)+'</span><span class="ex-detalle">'+escapeHtml(h.clientes.join(', '))+'</span></li>').join('') + '</ul>'
+    : '<div class="video-ex-aviso">Todos los ejercicios de las tablas están en la batería.</div>';
+  openModal('modal-tablas-info');
+}
 
 function abrirUsoEx(evt, id){
   evt.stopPropagation();  // no abrir el modal de edicion
@@ -1470,6 +1685,13 @@ function rowHtml(e){
     usoTag = '<span class="uso-tag '+(nc === 0 ? 'uso-0' : (nc >= 4 ? 'uso-alto' : ''))+'" data-id="'+e.id+'" title="'+escapeHtml(nc ? det : 'No está en ninguna clase guardada')+'" onclick="abrirUsoEx(event,this.dataset.id)">'
       +(nc === 0 ? 'Sin usar' : 'En '+nc+(nc === 1 ? ' clase' : ' clases'))+'</span>';
   }
+  let tablaTag = '';
+  if(tablasLoaded){
+    const nt = nTablasDe(e);
+    tablaTag = '<span class="uso-tag uso-tab'+(nt === 0 ? ' uso-0' : '')+'" data-id="'+e.id+'" title="'+escapeHtml(nt ? 'Pulsa para ver en qué tablas está' : 'No está en ninguna tabla activa de clientes rack')+'" onclick="abrirUsoTablas(event,this.dataset.id)">'
+      +(nt === 0 ? 'Sin tablas' : 'En '+nt+(nt === 1 ? ' tabla' : ' tablas'))+'</span>';
+  }
+  const btnVer = sub ? '<button class="ex-video-btn" title="Ver el vídeo subido" onclick="abrirVideoLista(event,\''+e.id+'\')">▶</button>' : '';
   // Toggle rápido de Tábata
   const discVals = (e.disciplina||'').split(',').map(v => v.trim()).filter(Boolean);
   const isTabata = discVals.includes('Tábata');
@@ -1479,7 +1701,7 @@ function rowHtml(e){
   return '<div class="ex-row'+(pend?' pend':'')+'" onclick="editEx(\''+e.id+'\')">'
     +'<div class="ex-main"><div class="ex-name">'+escapeHtml(e.nombre)+'</div>'
     +'<div class="ex-meta">'+metaHtml+'</div></div>'
-    +pendBtn+tabataBtn+'<div class="ex-marks">'+vs+usoTag+'</div></div>';
+    +pendBtn+tabataBtn+btnVer+'<div class="ex-marks">'+vs+usoTag+tablaTag+'</div></div>';
 }
 
 function toggleTabataQuick(evt, id){
