@@ -1135,12 +1135,21 @@ function calLunesDeLaSemana(fechaISO){
   return calIsoDate(dt);
 }
 
-// Backtracking real: cada semana Lun-Sáb debe usar los 6 tipos sin repetir;
-// si una semana se queda sin salida se deshacen semanas anteriores y se
-// prueba otra combinación, en vez de fallar (probado con 39 meses seguidos
-// + 20 repeticiones antes de subir esto a producción).
+// Días seguidos de clase: consecutivos, o sábado → lunes. Un festivo en medio los separa.
+function calSeguidos(a,b){
+  const dt = f => Date.UTC(+f.slice(0,4), +f.slice(5,7)-1, +f.slice(8,10));
+  const dif = Math.round((dt(b)-dt(a))/864e5);
+  return dif===1 || (dif===2 && new Date(dt(a)).getUTCDay()===6);
+}
+
+// Backtracking: cada semana Lun-Sáb usa los 6 tipos sin repetir. Reglas:
+//  - Pierna NUNCA en sábado, y todas las semanas con algún día de lunes a viernes la llevan
+//    (quien solo entrena entre semana no puede quedarse sin pierna).
+//  - Los festivos no reciben tipo.
+// Si no hay salida se relaja primero "el mismo día de la semana no repite Pierna" y, como último
+// recurso, "todas las semanas llevan Pierna" (se avisa en pantalla). Lo del sábado no se relaja.
 function generarMesCalendario(year, monthIdx, mapaHistorico){
-  const dias = calDiasHabilesDelMes(year, monthIdx);
+  const dias = calDiasHabilesDelMes(year, monthIdx).filter(d => mapaHistorico[d.fecha] !== CAL_FESTIVO);
   if(!dias.length) return {};
   const semanasMap = new Map();
   dias.forEach(d => {
@@ -1150,61 +1159,80 @@ function generarMesCalendario(year, monthIdx, mapaHistorico){
   });
   const semanas = [...semanasMap.entries()].sort((a,b)=> a[0]<b[0]?-1:1);
 
-  function ultimoTipoAntesDe(fechaISO){
-    let mejor = null;
-    Object.keys(mapaHistorico).forEach(f => {
-      if(f < fechaISO && mapaHistorico[f] && mapaHistorico[f] !== CAL_FESTIVO && (!mejor || f > mejor)) mejor = f;
-    });
-    return mejor ? mapaHistorico[mejor] : null;
-  }
-  const lastCatInicial = ultimoTipoAntesDe(dias[0].fecha);
+  let ultimaFecha = null;
+  Object.keys(mapaHistorico).forEach(f => {
+    if(f < dias[0].fecha && mapaHistorico[f] && mapaHistorico[f] !== CAL_FESTIVO && (!ultimaFecha || f > ultimaFecha)) ultimaFecha = f;
+  });
+  const perms = calPermutations(CAL_CATS);
+  const mezclar = a => { for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 
-  function candidatosPara(diasSemana, lunKey){
-    const usadosEstaSemana = new Set();
+  function candidatosPara(diasSemana, lunKey, exigirPierna){
+    const usados = new Set();
+    let piernaYaEntreSemana = false;
     for(let i=0;i<6;i++){
       const [y,m,d] = lunKey.split('-').map(Number);
       const dt = new Date(y, m-1, d+i);
       const f = calIsoDate(dt);
       const pertenece = dt.getFullYear()===year && dt.getMonth()===monthIdx;
-      if(!pertenece && mapaHistorico[f] && mapaHistorico[f] !== CAL_FESTIVO) usadosEstaSemana.add(mapaHistorico[f]);
+      if(!pertenece && mapaHistorico[f] && mapaHistorico[f] !== CAL_FESTIVO){
+        usados.add(mapaHistorico[f]);
+        if(mapaHistorico[f]==='P' && i<5) piernaYaEntreSemana = true;
+      }
     }
-    const disponibles = CAL_CATS.filter(c => !usadosEstaSemana.has(c));
-    const listas = [];
-    if(diasSemana.length < 6 && usadosEstaSemana.size > 0 && diasSemana.length === disponibles.length){
-      listas.push(calPermutations(disponibles).map(p => p.slice(0, diasSemana.length)).sort(()=>Math.random()-0.5));
-    }
-    listas.push(calPermutations(CAL_CATS).map(p => p.slice(0, diasSemana.length)).sort(()=>Math.random()-0.5));
-    return listas.flat();
+    const necesitaPierna = exigirPierna && !piernaYaEntreSemana && diasSemana.some(d => d.col < 5);
+    const vale = p => (!necesitaPierna || p.includes('P')) && p.every((t,i) => !(t==='P' && diasSemana[i].col===5));
+    const n = diasSemana.length;
+    const todas = mezclar(perms.map(p => p.slice(0,n))).filter(vale);
+    // Semana partida entre dos meses: primero las combinaciones que no repiten lo del mes anterior
+    const sinRepetir = todas.filter(p => p.every(t => !usados.has(t)));
+    return usados.size ? sinRepetir.concat(todas) : todas;
   }
 
-  const semanasInfo = semanas.map(([lunKey, diasSemana]) => ({diasSemana, candidatos: candidatosPara(diasSemana, lunKey)}));
-  const colUsado = [new Set(),new Set(),new Set(),new Set(),new Set(),new Set()];
-  const resultado = {};
-
-  function backtrack(idx, lastCat){
-    if(idx === semanasInfo.length) return true;
-    const {diasSemana, candidatos} = semanasInfo[idx];
-    for(const perm of candidatos){
-      let prev = lastCat, ok = true;
-      for(let i=0;i<perm.length;i++){
-        if(prev !== null && calFamilyClash(prev, perm[i])){ ok=false; break; }
-        prev = perm[i];
-      }
-      if(ok){
+  function intentar(exigirPierna, piernaPuedeRepetirDia){
+    const info = semanas.map(([lunKey, diasSemana]) => ({diasSemana, candidatos: candidatosPara(diasSemana, lunKey, exigirPierna)}));
+    const colUsado = [new Set(),new Set(),new Set(),new Set(),new Set(),new Set()];
+    const resultado = {};
+    let nodos = 0;
+    function backtrack(idx, fechaPrev, tipoPrev){
+      if(idx === info.length) return true;
+      if(++nodos > 3000) return false;
+      const {diasSemana, candidatos} = info[idx];
+      for(const perm of candidatos){
+        let f = fechaPrev, t = tipoPrev, ok = true;
         for(let i=0;i<perm.length;i++){
-          if(colUsado[diasSemana[i].col].has(perm[i])){ ok=false; break; }
+          const d = diasSemana[i];
+          if(t && calSeguidos(f, d.fecha) && calFamilyClash(t, perm[i])){ ok=false; break; }
+          if(colUsado[d.col].has(perm[i]) && !(piernaPuedeRepetirDia && perm[i]==='P')){ ok=false; break; }
+          f = d.fecha; t = perm[i];
         }
+        if(!ok) continue;
+        const nuevos = diasSemana.map((d,i) => !colUsado[d.col].has(perm[i]));
+        diasSemana.forEach((d,i) => { resultado[d.fecha] = perm[i]; colUsado[d.col].add(perm[i]); });
+        if(backtrack(idx+1, f, t)) return true;
+        diasSemana.forEach((d,i) => { delete resultado[d.fecha]; if(nuevos[i]) colUsado[d.col].delete(perm[i]); });
+        if(nodos > 3000) return false;
       }
-      if(!ok) continue;
-      diasSemana.forEach((dObj,i) => { resultado[dObj.fecha] = perm[i]; colUsado[dObj.col].add(perm[i]); });
-      if(backtrack(idx+1, perm[perm.length-1])) return true;
-      diasSemana.forEach((dObj,i) => { delete resultado[dObj.fecha]; colUsado[dObj.col].delete(perm[i]); });
+      return false;
     }
-    return false;
+    return backtrack(0, ultimaFecha, ultimaFecha ? mapaHistorico[ultimaFecha] : null) ? resultado : null;
   }
 
-  if(!backtrack(0, lastCatInicial)) throw new Error('No se encontró una combinación válida para este mes');
-  return resultado;
+  for(const [exigirPierna, repetirDia] of [[true,false],[true,true],[false,true]]){
+    for(let intento=0; intento<8; intento++){
+      const r = intentar(exigirPierna, repetirDia);
+      if(r) return r;
+    }
+  }
+  throw new Error('No se encontró una combinación válida para este mes');
+}
+
+// Semanas del mes con clase entre semana pero sin Pierna de lunes a viernes (para avisar)
+function calSemanasSinPierna(year, monthIdx, mapa){
+  const semanas = new Set(calDiasHabilesDelMes(year, monthIdx).filter(d => d.col<5 && mapa[d.fecha] !== CAL_FESTIVO).map(d => calLunesDeLaSemana(d.fecha)));
+  return [...semanas].filter(lun => {
+    const [y,m,d] = lun.split('-').map(Number);
+    return ![0,1,2,3,4].some(i => mapa[calIsoDate(new Date(y, m-1, d+i))] === 'P');
+  });
 }
 
 async function loadCalendario(){
@@ -1332,6 +1360,8 @@ async function generarMesAuto(){
     festivos.forEach(f => { calendarioMap[f] = CAL_FESTIVO; });
     renderCalendario();
     await guardarMesCalendario();
+    const sinPierna = calSemanasSinPierna(year, monthIdx, calendarioMap);
+    if(sinPierna.length) showToast('Ojo, sin pierna entre semana: semana del '+sinPierna.map(f => f.slice(8)+'/'+f.slice(5,7)).join(', '), 'error');
   } catch(e){
     showToast('No se pudo generar el mes: '+e.message, 'error');
   }
